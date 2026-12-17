@@ -58,6 +58,10 @@ function head(title,desc,action=''){return '<div class="head"><div><h1>'+title+'
 function empty(msg){return '<div class="empty">✦<b>'+msg+'</b><span class="small">'+t('Add your first item to get started.','أضف أول عنصر للبدء.')+'</span></div>'}
 function addBtn(label,fn){return '<button class="btn goldbtn" onclick="'+fn+'">＋ '+label+'</button>'}
 function render(){
+ const p=$('page');
+ const today=new Date().toISOString().slice(0,10);
+ const upcoming=data.exams.filter(x=>x.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
+ $('topTitle').textContent=t(nav.find(x=>x[0]===current)?.[2]||'Home',nav.find(x=>x[0]===current)?.[3]||'الرئيسية');
 if(current==='home'){
  const done=data.tasks.filter(x=>x.done).length,total=data.tasks.length,percent=total?Math.round(done/total*100):0;
  const todayName=new Date().toLocaleDateString(lang==='ar'?'ar-EG':'en-EG',{weekday:'long',month:'long',day:'numeric'});
