@@ -143,14 +143,11 @@ with check (
   and role = 'student'
 );
 
--- Admin profile access is intentionally managed outside normal student policies.
+-- Do not add a profiles SELECT policy that queries profiles itself:
+-- that creates recursive RLS evaluation. Admin workflows can read the admin's
+-- own profile through "Students read own profile"; any future cross-profile
+-- admin access should use a carefully scoped SECURITY DEFINER function.
 drop policy if exists "Admins read profiles" on public.profiles;
-create policy "Admins read profiles" on public.profiles
-for select to authenticated
-using (
-  exists (select 1 from public.profiles me
-          where me.id = (select auth.uid()) and me.role = 'admin')
-);
 
 -- Per-account private data.
 do $$
