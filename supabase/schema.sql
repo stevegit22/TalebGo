@@ -23,6 +23,7 @@ create table if not exists public.lessons (
   subject text not null,
   day smallint not null check (day between 0 and 6),
   lesson_time time not null,
+  lesson_end_time time,
   teacher text,
   location text,
   created_at timestamptz not null default now()
