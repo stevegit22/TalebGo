@@ -40,7 +40,7 @@ async function syncCloud(){if(!cloudUser)return;const uid=cloudUser.id;
  for(const [table,rows] of Object.entries(payload)){data[{lessons:'lessons',study_tasks:'tasks',exams:'exams',notes:'notes'}[table]].forEach((x,i)=>x.id=rows[i].id);if(rows.length){const {error}=await sb.from(table).upsert(rows);if(error)throw error;}}
  localStorage.setItem('tg-data',JSON.stringify(data));
 }
-async function loadCloud(){profile=null;const {data:pr,error:pe}=await sb.from('profiles').select('*').eq('id',cloudUser.id).single();if(pe&&pe.code!=='PGRST116')throw pe;if(pr){user={email:cloudUser.email,name:pr.full_name||cloudUser.email.split('@')[0]};if(pr.education_level&&pr.grade){profile={level:pr.education_level,grade:pr.grade,system:pr.education_system||'',university:pr.university||'',faculty:pr.faculty||''};}else{profile=null;}}
+async function loadCloud(){profile=null;const {data:pr,error:pe}=await sb.from('profiles').select('*').eq('id',cloudUser.id).single();if(pe&&pe.code!=='PGRST116')throw pe;if(pr){user={email:cloudUser.email,name:pr.full_name||cloudUser.email.split('@')[0]};if(pr.education_level&&pr.grade){profile={level:pr.education_level,grade:pr.grade,system:pr.education_system||'',role:pr.role||'student'};}else{profile=null;}}
  const specs=[['lessons','lessons',r=>({id:r.id,subject:r.subject,day:r.day,time:r.lesson_time,teacher:r.teacher||'',location:r.location||''})],['study_tasks','tasks',r=>({id:r.id,title:r.title,subject:r.subject,date:r.due_date||'',done:r.completed})],['exams','exams',r=>({id:r.id,subject:r.subject,date:r.exam_date,time:r.exam_time||''})],['notes','notes',r=>({id:r.id,title:r.title,subject:r.subject,body:r.body||''})]];
  for(const [table,key,map] of specs){const {data:rows,error}=await sb.from(table).select('*').eq('user_id',cloudUser.id);if(error)throw error;data[key]=rows.map(map);}saveLocalOnly();}
 function saveLocalOnly(){localStorage.setItem('tg-user',JSON.stringify(user));localStorage.setItem('tg-profile',JSON.stringify(profile));localStorage.setItem('tg-data',JSON.stringify(data));}
@@ -62,10 +62,72 @@ else if(current==='lessons'){p.innerHTML=head(t('My lessons','دروسي'),t('Ke
 else if(current==='study'){p.innerHTML=head(t('Study planner','خطة المذاكرة'),t('Plan focused sessions and build a consistent routine.','خطط لجلسات مذاكرة واصنع روتيناً منتظماً.'),addBtn(t('Add study task','إضافة مهمة'),'openModal(\'task\')'))+'<div class="grid two"><div class="card"><h3 class="sectitle">'+t('Study checklist','قائمة المذاكرة')+'</h3>'+taskList(data.tasks)+'</div><div class="card"><h3 class="sectitle">'+t('Focus timer','مؤقت التركيز')+'</h3><div style="text-align:center;padding:20px"><div id="timer" style="font-size:54px;font-weight:850;color:var(--navy)">25:00</div><p class="muted small">'+t('25 minutes focus · 5 minutes break','25 دقيقة تركيز · 5 دقائق راحة')+'</p><button class="btn primary" onclick="startTimer()">▶ '+t('Start focus','ابدأ التركيز')+'</button> <button class="btn softbtn" onclick="resetTimer()">↺ '+t('Reset','إعادة')+'</button></div></div></div>'}
 else if(current==='tasks'){p.innerHTML=head(t('Homework','الواجبات'),t('Never miss a homework deadline.','لا تفوّت موعد تسليم أي واجب.'),addBtn(t('Add homework','إضافة واجب'),'openModal(\'task\')'))+'<div class="card">'+taskList(data.tasks,true)+'</div>'}
 else if(current==='exams'){p.innerHTML=head(t('Exams','الامتحانات'),t('Keep important exam dates close.','احتفظ بمواعيد امتحاناتك أمامك.'),addBtn(t('Add exam','إضافة امتحان'),'openModal(\'exam\')'))+'<div class="card"><h3 class="sectitle">'+t('Exam calendar','جدول الامتحانات')+'</h3>'+examList(upcoming,true)+'</div>'}
-else if(current==='revisions'){p.innerHTML=head(t('Revision library','مكتبة المراجعات'),t('Materials selected for your grade.','مراجعات مناسبة لصفك الدراسي.'),'')+'<div class="card" style="margin-bottom:17px"><div class="staticon">🎓</div><h3>'+ (profile?.grade||'Your grade')+'</h3><p class="muted small">'+t('Your grade helps us show relevant revision materials.','يساعدنا صفك في عرض المراجعات المناسبة لك.')+'</p></div><div class="grid three"><div class="card"><div class="staticon">📄</div><h3>'+t('Revision PDFs','ملفات المراجعة')+'</h3><p class="muted small">'+t('Download summaries and revision sheets.','حمّل الملخصات وأوراق المراجعة.')+'</p></div><div class="card"><div class="staticon">📝</div><h3>'+t('Practice exams','امتحانات تدريبية')+'</h3><p class="muted small">'+t('Prepare with practice questions.','استعد بأسئلة تدريبية.')+'</p></div><div class="card"><div class="staticon">📚</div><h3>'+t('Subject summaries','ملخصات المواد')+'</h3><p class="muted small">'+t('Find important points by subject.','اعثر على أهم النقاط حسب المادة.')+'</p></div></div><div class="notice">'+t('The revision library is being prepared. Admin uploads and cloud file storage will be connected in a later development step.','مكتبة المراجعات قيد التجهيز. سيتم إضافة لوحة رفع الملفات والتخزين السحابي في مرحلة لاحقة.')+'</div>'}
+else if(current==='revisions'){p.innerHTML='<div class="card">'+t('Loading revision materials...','جارٍ تحميل المراجعات...')+'</div>';loadRevisions();}
 else if(current==='notes'){p.innerHTML=head(t('My notes','ملاحظاتي'),t('Keep your important notes organized by subject.','احتفظ بملاحظاتك المهمة مرتبة حسب المادة.'),addBtn(t('Add note','إضافة ملاحظة'),'openModal(\'note\')'))+'<div class="grid three">'+(data.notes.length?data.notes.map((n,i)=>'<div class="card"><span class="pill">'+esc(n.subject)+'</span><h3>'+esc(n.title)+'</h3><p class="muted">'+esc(n.body)+'</p><button class="btn softbtn" onclick="removeItem(\'notes\','+i+')">'+t('Delete','حذف')+'</button></div>').join(''): '<div class="card">'+empty(t('No notes yet','لا توجد ملاحظات بعد'))+'</div>')+'</div>'}
 else if(current==='settings'){p.innerHTML=head(t('Settings','الإعدادات'),t('Make TalebGo feel right for you.','خصص طالب جو ليناسبك.'))+'<div class="card"><h3 class="sectitle">'+t('Appearance & language','المظهر واللغة')+'</h3><div class="settingsrow"><div><b>'+t('App theme','مظهر التطبيق')+'</b><div class="small muted">'+t('Choose light or dark mode.','اختر الوضع الفاتح أو الداكن.')+'</div></div><button class="btn softbtn" onclick="toggleTheme();render()">'+(theme==='light'?t('Light','فاتح'):t('Dark','داكن'))+' ◐</button></div><div class="settingsrow"><div><b>'+t('Language','اللغة')+'</b><div class="small muted">'+t('English or Arabic.','الإنجليزية أو العربية.')+'</div></div><button class="btn softbtn" onclick="toggleLanguage()">'+(lang==='en'?'English':'العربية')+'</button></div><div class="settingsrow"><div><b>'+t('Student profile','الملف الدراسي')+'</b><div class="small muted">'+(profile?.grade||'')+' · '+(profile?.system||'')+'</div></div><button class="btn softbtn" onclick="showSetup()">'+t('Edit','تعديل')+'</button></div><div class="settingsrow"><div><b>'+t('Account','الحساب')+'</b><div class="small muted">'+(user?.email||'')+'</div></div><button class="btn softbtn" onclick="logout()">'+t('Log out','تسجيل الخروج')+'</button></div></div><div class="notice">'+t('Your account is connected to TalebGo cloud storage. Your records sync to your private account.','هذه النسخة تحفظ البيانات في هذا المتصفح فقط. لم يتم ربط الحسابات السحابية والمزامنة بعد.')+'</div>'}
 }
+
+async function loadRevisions(){
+ const admin=profile?.role==='admin';
+ let q=sb.from('revisions').select('*').order('created_at',{ascending:false});
+ if(!admin)q=q.eq('published',true).eq('education_level',profile.level).eq('grade',profile.grade);
+ const {data:rows,error}=await q;
+ if(error){$('page').innerHTML='<div class="card">'+t('Could not load revisions: ','تعذر تحميل المراجعات: ')+esc(error.message)+'</div>';return;}
+ renderRevisions(rows||[]);
+}
+function renderRevisions(rows){
+ const admin=profile?.role==='admin';
+ const action=admin?addBtn(t('Add revision','إضافة مراجعة'),'openRevisionModal()'):'';
+ let html=head(t('Revision library','مكتبة المراجعات'),t('Materials selected for your grade.','مراجعات مناسبة لصفك الدراسي.'),action);
+ html+='<div class="card" style="margin-bottom:17px"><div class="item"><div class="staticon">🎓</div><div class="itemmain"><strong>'+esc(profile?.grade||'')+'</strong><small>'+esc(profile?.level||'')+'</small></div><span class="pill">'+rows.length+' '+t('materials','ملفات')+'</span></div></div>';
+ if(!rows.length)html+='<div class="card">'+empty(t('No revision materials yet. Check again later!','لا توجد مراجعات حالياً. تحقق مرة أخرى لاحقاً!'))+'</div>';
+ else html+='<div class="grid two">'+rows.map(r=>'<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><span class="pill">'+esc(r.material_type)+'</span>'+(admin?'<span class="pill">'+(r.published?t('Published','منشور'):t('Draft','مسودة'))+'</span>':'')+'</div><h3>'+esc(r.title)+'</h3><p class="muted small">'+esc(r.subject)+' · '+esc(r.term||t('All terms','كل الترمات'))+'</p>'+(r.description?'<p class="muted">'+esc(r.description)+'</p>':'')+'<div class="small muted">'+esc(r.education_level)+' · '+esc(r.grade)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" onclick="downloadRevision(\''+r.id+'\')">↓ '+t('Open / download','فتح / تحميل')+'</button>'+(admin?'<button class="btn softbtn" onclick="deleteRevision(\''+r.id+'\',\''+esc(r.storage_path).replace(/'/g,"&#39;")+'\')">'+t('Delete','حذف')+'</button>':'')+'</div></div>').join('')+'</div>';
+ $('page').innerHTML=html;
+}
+function openRevisionModal(){
+ if(profile?.role!=='admin'){toast(t('Admin access required.','هذه الخاصية للمشرف فقط.'));return;}
+ const levels=['Primary','Preparatory','Secondary'];
+ const subjects=['Arabic','English','Math','Science','Social Studies','Physics','Chemistry','Biology','History','Geography','Other'];
+ $('modalRoot').innerHTML='<div class="modalback" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modalhead"><h3>'+t('Add revision PDF','إضافة ملف مراجعة')+'</h3><button class="iconbtn" onclick="closeModal()">×</button></div><p class="muted small">'+t('Choose the grade once. Only students in that grade will see this file.','اختر الصف مرة واحدة، وسيظهر الملف لطلاب هذا الصف فقط.')+'</p><form id="revisionForm"><div class="field"><label>'+t('PDF file','ملف PDF')+'</label><input name="file" type="file" accept="application/pdf,.pdf" required></div><div class="field"><label>'+t('Title','العنوان')+'</label><input name="title" required placeholder="e.g. Algebra revision"></div><div class="field"><label>'+t('Description (optional)','الوصف (اختياري)')+'</label><input name="description"></div><div class="formrow"><div class="field"><label>'+t('Education level','المرحلة')+'</label><select name="level" id="revLevel" onchange="updateRevisionGrades()">'+levels.map(x=>'<option value="'+x+'">'+x+'</option>').join('')+'</select></div><div class="field"><label>'+t('Grade','الصف')+'</label><select name="grade" id="revGrade"></select></div></div><div class="formrow"><div class="field"><label>'+t('Subject','المادة')+'</label><select name="subject">'+subjects.map(x=>'<option>'+x+'</option>').join('')+'</select></div><div class="field"><label>'+t('Term','الترم')+'</label><select name="term"><option value="First Term">'+t('First term','الترم الأول')+'</option><option value="Second Term">'+t('Second term','الترم الثاني')+'</option><option value="全年">全年</option><option value="All terms">'+t('All terms','كل الترمات')+'</option></select></div></div><div class="field"><label>'+t('Material type','نوع الملف')+'</label><select name="material_type"><option>PDF</option><option>Summary</option><option>Worksheet</option><option>Practice exam</option><option>Other</option></select></div><label style="display:flex;gap:9px;align-items:center;margin:12px 0"><input type="checkbox" name="published" checked> '+t('Publish immediately','نشر الملف فوراً')+'</label><button class="btn primary block" id="revisionSubmit">'+t('Upload revision','رفع المراجعة')+'</button></form></div></div>';
+ updateRevisionGrades();
+ $('revisionForm').onsubmit=uploadRevision;
+}
+function updateRevisionGrades(){
+ const level=$('revLevel')?.value;if(!level)return;
+ const grades=level==='Primary'?['First Primary','Second Primary','Third Primary','Fourth Primary','Fifth Primary','Sixth Primary']:level==='Preparatory'?['First Preparatory','Second Preparatory','Third Preparatory']:['First Secondary','Second Secondary','Third Secondary'];
+ $('revGrade').innerHTML=grades.map(x=>'<option>'+x+'</option>').join('');
+}
+async function uploadRevision(e){
+ e.preventDefault();const form=e.target,fd=new FormData(form),file=fd.get('file');
+ if(!file||file.type!=='application/pdf'){toast(t('Please choose a PDF file.','من فضلك اختر ملف PDF.'));return;}
+ if(file.size>50*1024*1024){toast(t('This PDF is over the 50 MB upload limit.','حجم الملف أكبر من الحد الأقصى 50 ميجابايت.'));return;}
+ const btn=$('revisionSubmit');btn.disabled=true;btn.textContent=t('Uploading...','جارٍ الرفع...');
+ const level=fd.get('level'),grade=fd.get('grade'),path=level+'/'+grade+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+ try{
+  const {error:upErr}=await sb.storage.from('talebgo-revisions').upload(path,file,{contentType:'application/pdf',upsert:false});
+  if(upErr)throw upErr;
+  const {error:dbErr}=await sb.from('revisions').insert({title:fd.get('title').trim(),description:fd.get('description')||null,education_level:level,grade,subject:fd.get('subject'),term:fd.get('term'),material_type:fd.get('material_type'),storage_path:path,published:fd.get('published')==='on',created_by:cloudUser.id});
+  if(dbErr){await sb.storage.from('talebgo-revisions').remove([path]);throw dbErr;}
+  closeModal();toast(t('Revision uploaded successfully!','تم رفع المراجعة بنجاح!'));await loadRevisions();
+ }catch(err){toast(t('Upload failed: ','فشل الرفع: ')+err.message);btn.disabled=false;btn.textContent=t('Upload revision','رفع المراجعة');}
+}
+async function downloadRevision(id){
+ const {data:row,error}=await sb.from('revisions').select('storage_path,title').eq('id',id).single();
+ if(error){toast(error.message);return;}
+ const {data:link,error:linkErr}=await sb.storage.from('talebgo-revisions').createSignedUrl(row.storage_path,300);
+ if(linkErr){toast(linkErr.message);return;}
+ window.open(link.signedUrl,'_blank','noopener');
+}
+async function deleteRevision(id,path){
+ if(!confirm(t('Delete this revision permanently?','هل تريد حذف هذه المراجعة نهائياً؟')))return;
+ const {error:dbErr}=await sb.from('revisions').delete().eq('id',id);
+ if(dbErr){toast(dbErr.message);return;}
+ const {error:fileErr}=await sb.storage.from('talebgo-revisions').remove([path]);
+ if(fileErr)toast(t('Record deleted, but file cleanup failed: ','تم حذف السجل لكن فشل حذف الملف: ')+fileErr.message);
+ else toast(t('Revision deleted.','تم حذف المراجعة.'));
+ await loadRevisions();
+}
+
 function greeting(){let h=new Date().getHours();return h<12?'morning':h<18?'afternoon':'evening'}
 function stat(ic,num,label){return '<div class="card stat"><div><small>'+label+'</small><strong>'+num+'</strong></div><div class="staticon">'+ic+'</div></div>'}
 function lessonList(list,del=false){return list.length?list.map((x,i)=>'<div class="item"><div class="dot"></div><div class="itemmain"><strong>'+esc(x.subject)+'</strong><small>'+esc(['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][x.day])+' · '+esc(x.time)+' · '+esc(x.teacher||'')+'</small></div><span class="pill">'+esc(x.location||t('Lesson','درس'))+'</span>'+(del?'<button class="btn softbtn" onclick="removeItem(\'lessons\','+i+')">×</button>':'')+'</div>').join(''):empty(t('No lessons added yet','لم تضف دروساً بعد'))}
