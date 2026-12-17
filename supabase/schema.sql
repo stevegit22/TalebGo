@@ -226,6 +226,16 @@ using (
               where p.id = (select auth.uid()) and p.role = 'admin')
 );
 
+-- Admins can open uploaded files from the admin library too.
+drop policy if exists "Admins read revision files" on storage.objects;
+create policy "Admins read revision files" on storage.objects
+for select to authenticated
+using (
+  bucket_id = 'talebgo-revisions'
+  and exists (select 1 from public.profiles p
+              where p.id = (select auth.uid()) and p.role = 'admin')
+);
+
 drop policy if exists "Students download matching revision files" on storage.objects;
 create policy "Students download matching revision files" on storage.objects
 for select to authenticated
