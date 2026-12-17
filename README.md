@@ -1,32 +1,51 @@
 # TalebGo | طالب جو
 
-TalebGo is a bilingual student-planning web app prototype for Egyptian school and university students.
+A bilingual (Arabic/English) student planner for Egyptian school and university students.
 
-## Open the app
-After enabling GitHub Pages, visit:
+## Live website
+After GitHub Pages is enabled, the site is:
 https://stevegit22.github.io/TalebGo/
 
-## Included in this prototype
-- Responsive navy-and-gold interface for desktop and mobile
-- English and Arabic interface with right-to-left layout
+## Current app
+- Responsive navy-and-gold interface
+- Arabic RTL and English LTR interface
 - Light and dark themes
-- Student onboarding: primary, preparatory, secondary, and university
-- Dashboard with lessons, homework, exams, and notes overview
-- Weekly private-lesson timetable
-- Study planner with a 25-minute focus timer
-- Homework checklist and exam schedule
-- Personal notes
-- Revision library landing page, ready for grade-specific content
+- Student profile setup for primary, preparatory, secondary, and university
+- Dashboard, weekly private-lesson timetable, study tasks, homework, exams, and notes
+- 25-minute focus timer
+- Supabase email/password authentication and per-account cloud data
+- Row Level Security policies in `supabase/schema.sql`
 
-## Important: prototype, not production yet
-This version stores demo profile and planner information in the current browser using local storage. Authentication is not connected to a secure backend, data is not synced between devices, and the revision library/admin upload system is not connected. Do not enter a real password or sensitive personal information.
+## Backend setup
 
-## Next development stages
-1. Connect Supabase Auth and database.
-2. Add account-isolated records with Row Level Security.
-3. Build the admin dashboard for grade-specific revision uploads.
-4. Add secure file storage and student downloads.
-5. Test the Android experience and package an APK.
+TalebGo uses its own Supabase project. Do not use the separate CashVelo project.
+
+1. Open the TalebGo Supabase project.
+2. Open **SQL Editor**.
+3. Run the complete contents of `supabase/schema.sql`.
+4. In **Authentication → URL Configuration**, add the GitHub Pages URL to the allowed redirect/site URLs.
+5. In **Authentication → Providers → Email**, choose whether email confirmation is required. If confirmation is enabled, new users must confirm their email before signing in.
+
+The browser uses the Supabase publishable key. Never put a service-role key or database password in this repository.
+
+## Not finished yet
+- Revision PDFs are not yet listed or downloadable in the app.
+- Admin upload and publishing screens are not yet connected.
+- Profile editing and the full grade-specific curriculum choices still need refinement.
+- Android APK packaging and end-to-end testing remain.
+
+## Revision storage plan
+PDF files will use the private `talebgo-revisions` Supabase Storage bucket created by the SQL schema. The `revisions` table stores each file's grade, subject, term, type, and storage path. Students should only see published materials matching their own education level and grade.
+
+## Development checklist
+1. Apply and verify the database schema.
+2. Test signup, email confirmation (if enabled), login, logout, and account isolation.
+3. Test create, edit, delete, and sync for lessons, tasks, exams, and notes.
+4. Build the admin-only revision upload/publish workflow.
+5. Build student revision filtering and secure downloads.
+6. Test Arabic, mobile layout, and theme switching.
+7. Enable/verify GitHub Pages and test the live URL.
+8. Package and test the Android APK.
 
 ## Enable GitHub Pages
-In repository Settings → Pages, choose **Deploy from a branch**, select **main** and **/(root)**, then save.
+In repository **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/(root)**, then save.
