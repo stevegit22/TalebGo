@@ -66,7 +66,7 @@ function requireAdmin(req, res, next) {
 
 function cleanFolder(value, fallback) {
   const cleaned = String(value || "").normalize("NFKC")
-    .replace(/[\\/\\0]/g, "")
+    .replaceAll("/", "").replaceAll(String.fromCharCode(92), "").replaceAll(String.fromCharCode(0), "")
     .replace(/[^a-zA-Z0-9 _-]/g, "")
     .trim().replace(/\s+/g, " ");
   return cleaned || fallback;
@@ -84,7 +84,7 @@ function gradeFolder(grade, level) {
     "Third Secondary": "Grade 12"
   };
   if (map[g]) return map[g];
-  const match = g.match(/(?:grade\\s*)?(\\d+)/i);
+  const match = g.match(/[0-9]+/);
   return match ? "Grade " + match[1] : cleanFolder(g, cleanFolder(level, "Other"));
 }
 
