@@ -30,6 +30,7 @@
  <main class="main"><header class="topbar"><div><b id="topTitle">Dashboard</b><div class="small muted" id="dateLine"></div></div><div class="topactions"><button class="iconbtn" onclick="toggleTheme()" title="Theme">◐</button><button class="iconbtn" id="langToggle" onclick="toggleLanguage()" title="Switch language">ع</button><div class="avatar" id="avatar">T</div></div></header><div id="page" class="content"></div></main><nav id="mobileNav" class="mobile"></nav>
 </section>
 <div id="modalRoot"></div><div id="toastRoot"></div>
+<script src="api-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL='https://arllafyrnkllomqbqgsg.supabase.co';
@@ -122,29 +123,58 @@ async function uploadRevision(e){
  if(!file||file.type!=='application/pdf'){toast(t('Please choose a PDF file.','من فضلك اختر ملف PDF.'));return;}
  if(file.size>50*1024*1024){toast(t('This PDF is over the 50 MB upload limit.','حجم الملف أكبر من الحد الأقصى 50 ميجابايت.'));return;}
  const btn=$('revisionSubmit');btn.disabled=true;btn.textContent=t('Uploading...','جارٍ الرفع...');
- const level=fd.get('level'),grade=fd.get('grade'),path=level+'/'+grade+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+ const level=fd.get('level'),grade=fd.get('grade');
  try{
-  const {error:upErr}=await sb.storage.from('talebgo-revisions').upload(path,file,{contentType:'application/pdf',upsert:false});
-  if(upErr)throw upErr;
-  const {error:dbErr}=await sb.from('revisions').insert({title:fd.get('title').trim(),description:fd.get('description')||null,education_level:level,grade,subject:fd.get('subject'),term:fd.get('term'),material_type:fd.get('material_type'),storage_path:path,published:fd.get('published')==='on',created_by:cloudUser.id});
-  if(dbErr){await sb.storage.from('talebgo-revisions').remove([path]);throw dbErr;}
+  if(window.TALEBGO_API_URL){
+   const {data:{session}}=await sb.auth.getSession();
+   if(!session?.access_token)throw new Error('Please log in again.');
+   const body=new FormData();
+   for(const key of ['title','description','level','grade','subject','term','material_type'])body.append(key==='level'?'education_level':key,fd.get(key)||'');
+   body.append('published',fd.get('published')==='on'?'true':'false');
+   body.append('file',file);
+   const response=await fetch(window.TALEBGO_API_URL.replace(/\/$/, '')+'/revisions/upload',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(result.error||'Server upload failed');
+  }else{
+   const storagePath=level+'/'+grade+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+   const {error:upErr}=await sb.storage.from('talebgo-revisions').upload(storagePath,file,{contentType:'application/pdf',upsert:false});
+   if(upErr)throw upErr;
+   const {error:dbErr}=await sb.from('revisions').insert({title:fd.get('title').trim(),description:fd.get('description')||null,education_level:level,grade,subject:fd.get('subject'),term:fd.get('term'),material_type:fd.get('material_type'),storage_path:storagePath,published:fd.get('published')==='on',created_by:cloudUser.id});
+   if(dbErr){await sb.storage.from('talebgo-revisions').remove([storagePath]);throw dbErr;}
+  }
   closeModal();toast(t('Revision uploaded successfully!','تم رفع المراجعة بنجاح!'));await loadRevisions();
  }catch(err){toast(t('Upload failed: ','فشل الرفع: ')+err.message);btn.disabled=false;btn.textContent=t('Upload revision','رفع المراجعة');}
 }
 async function downloadRevision(id){
  const {data:row,error}=await sb.from('revisions').select('storage_path,title').eq('id',id).single();
  if(error){toast(error.message);return;}
+ if(row.storage_path.startsWith('hdd:')){
+  if(!window.TALEBGO_API_URL){toast('The TalebGo server address is not configured yet.');return;}
+  const {data:{session}}=await sb.auth.getSession();
+  const response=await fetch(window.TALEBGO_API_URL.replace(/\/$/, '')+'/revisions/'+encodeURIComponent(id)+'/download',{headers:{Authorization:'Bearer '+session.access_token}});
+  if(!response.ok){const result=await response.json().catch(()=>({}));toast(result.error||'Could not download PDF');return;}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=(row.title||'TalebGo revision')+'.pdf';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);return;
+ }
  const {data:link,error:linkErr}=await sb.storage.from('talebgo-revisions').createSignedUrl(row.storage_path,300);
  if(linkErr){toast(linkErr.message);return;}
  window.open(link.signedUrl,'_blank','noopener');
 }
 async function deleteRevision(id,path){
  if(!confirm(t('Delete this revision permanently?','هل تريد حذف هذه المراجعة نهائياً؟')))return;
- const {error:dbErr}=await sb.from('revisions').delete().eq('id',id);
- if(dbErr){toast(dbErr.message);return;}
- const {error:fileErr}=await sb.storage.from('talebgo-revisions').remove([path]);
- if(fileErr)toast(t('Record deleted, but file cleanup failed: ','تم حذف السجل لكن فشل حذف الملف: ')+fileErr.message);
- else toast(t('Revision deleted.','تم حذف المراجعة.'));
+ if(String(path).startsWith('hdd:')){
+  if(!window.TALEBGO_API_URL){toast('The TalebGo server address is not configured yet.');return;}
+  const {data:{session}}=await sb.auth.getSession();
+  const response=await fetch(window.TALEBGO_API_URL.replace(/\/$/, '')+'/revisions/'+encodeURIComponent(id),{method:'DELETE',headers:{Authorization:'Bearer '+session.access_token}});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok){toast(result.error||'Could not delete revision');return;}
+ }else{
+  const {error:dbErr}=await sb.from('revisions').delete().eq('id',id);
+  if(dbErr){toast(dbErr.message);return;}
+  const {error:fileErr}=await sb.storage.from('talebgo-revisions').remove([path]);
+  if(fileErr)toast(t('Record deleted, but file cleanup failed: ','تم حذف السجل لكن فشل حذف الملف: ')+fileErr.message);
+ }
+ toast(t('Revision deleted.','تم حذف المراجعة.'));
  await loadRevisions();
 }
 
